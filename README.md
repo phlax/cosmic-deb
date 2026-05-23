@@ -1,5 +1,7 @@
 # cosmic-deb
 
+[![CI](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml/badge.svg)](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml)
+
 This repository provides a Debian trixie base image plus a Compose workflow for
 building the full COSMIC desktop stack as Debian packages directly from the
 upstream [pop-os](https://github.com/pop-os) git repositories.
@@ -76,3 +78,47 @@ If `docker compose run` reports `sudo: command not found`, rebuild the image:
 ```console
 docker compose build --no-cache build-cosmic
 ```
+
+## CI / Releases
+
+### Status
+
+| Workflow | Badge |
+|----------|-------|
+| CI (build verification) | [![CI](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml/badge.svg)](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml) |
+
+Every push to `main` and every pull request automatically runs a build-verification
+job that:
+
+- Builds the Docker image defined by `Dockerfile` / `compose.yaml`.
+- Performs a smoke build of `pop-fonts` (a small, fonts-only leaf package that
+  requires no Rust compilation) using the `ONLY=` mechanism to confirm the
+  end-to-end pipeline works.
+- Uploads the resulting `.deb` / `.changes` / `.buildinfo` files as a workflow
+  artifact named `cosmic-deb-ci-smoke` (kept for 7 days).
+
+You can also [trigger the CI workflow manually](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml)
+via the **Run workflow** button (`workflow_dispatch`).
+
+> **Note:** A full-stack build takes many hours; CI intentionally only builds one
+> small package to keep run times manageable.  Use the release workflow to build
+> the complete package set.
+
+### Cutting a release
+
+Tag a commit and push the tag — the release workflow will build every package
+in `scripts/packages.list` and publish the resulting `.deb` files (plus
+`.changes`, `.buildinfo`, and a `SHA256SUMS` manifest) as assets on the
+[GitHub Releases page](https://github.com/phlax/cosmic-deb/releases).
+
+```console
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Tags containing `-rc`, `-alpha`, or `-beta` are automatically marked as
+pre-releases.
+
+You can also [trigger a release manually](https://github.com/phlax/cosmic-deb/actions/workflows/release.yml)
+by supplying a tag name via the `workflow_dispatch` input (the tag must already
+exist in the repository).
