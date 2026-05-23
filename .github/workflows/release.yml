@@ -117,7 +117,7 @@ jobs:
             .
 
       - name: Download previous package artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v4.1.3
         with:
           pattern: cosmic-deb-pkg-*
           path: ./out
@@ -169,7 +169,7 @@ jobs:
 
     steps:
       - name: Download package artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v4.1.3
         with:
           pattern: cosmic-deb-pkg-*
           path: ./out
