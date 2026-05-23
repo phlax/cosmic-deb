@@ -22,9 +22,6 @@ jobs:
       stages: ${{ steps.packages.outputs.stages }}
       packages_stage_1: ${{ steps.packages.outputs.packages_stage_1 }}
       packages_stage_2: ${{ steps.packages.outputs.packages_stage_2 }}
-      packages_stage_3: ${{ steps.packages.outputs.packages_stage_3 }}
-      packages_stage_4: ${{ steps.packages.outputs.packages_stage_4 }}
-      packages_stage_5: ${{ steps.packages.outputs.packages_stage_5 }}
 
     steps:
     - name: Free up disk space
@@ -53,31 +50,21 @@ jobs:
                 {
                   stages: [],
                   packages_stage_1: [],
-                  packages_stage_2: [],
-                  packages_stage_3: [],
-                  packages_stage_4: [],
-                  packages_stage_5: []
+                  packages_stage_2: []
                 };
                 .stages = (.stages + [$pkg.stage] | unique | sort)
-                | if $pkg.stage >= 1 and $pkg.stage <= 5 then
-                    .["packages_stage_\($pkg.stage)"] += [$pkg.name]
-                  else
-                    .
-                  end
+                | .["packages_stage_\($pkg.stage)"] += [$pkg.name]
               )
           ' scripts/packages.list
         )"
         max_stage="$(jq -r '.stages[-1] // 1' <<<"$stage_data")"
-        if [ "$max_stage" -gt 5 ]; then
-          echo "Maximum supported stage is 5, but packages.list contains stage $max_stage" >&2
+        if [ "$max_stage" -gt 2 ]; then
+          echo "packages.list contains stage $max_stage, but ci.yml only defines build-stage-1 and build-stage-2 jobs. Add build-stage-$max_stage (and aggregate needs) or reduce stage numbers in scripts/packages.list." >&2
           exit 1
         fi
         echo "stages=$(jq -c '.stages' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
         echo "packages_stage_1=$(jq -c '.packages_stage_1' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
         echo "packages_stage_2=$(jq -c '.packages_stage_2' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
-        echo "packages_stage_3=$(jq -c '.packages_stage_3' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
-        echo "packages_stage_4=$(jq -c '.packages_stage_4' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
-        echo "packages_stage_5=$(jq -c '.packages_stage_5' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
