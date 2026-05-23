@@ -90,13 +90,15 @@ docker compose build --no-cache build-cosmic
 Every push to `main` and every pull request automatically runs a build-verification
 workflow that:
 
-- Parses `scripts/packages.list` and creates one GitHub Actions job per package,
-  preserving the declared build-dependency order.
+- Parses `scripts/packages.list` and groups packages into staged matrices
+  (`stage` column), so each later stage waits for and consumes artifacts from all
+  earlier stages.
 - Builds the shared Docker image defined by `Dockerfile` / `compose.yaml` once
   per workflow run and reuses the cached layers in each package job.
-- Runs `ONLY=<package> docker compose run --rm build-cosmic` for every package,
-  downloading previously built `.deb` artifacts so later jobs can consume them
-  as build-dependencies through the local apt repository in `./out`.
+- Runs `ONLY=<package> docker compose run --rm build-cosmic` for every package
+  in each stage matrix, downloading previously built `.deb` artifacts so later
+  stages can consume them as build-dependencies through the local apt repository
+  in `./out`.
 - Uploads each package job's `.deb` / `.changes` / `.buildinfo` files as a
   per-package workflow artifact named `cosmic-deb-pkg-<package>` (kept for
   7 days).
