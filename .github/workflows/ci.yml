@@ -19,7 +19,9 @@ jobs:
     permissions:
       contents: read
     outputs:
-      packages: ${{ steps.packages.outputs.packages }}
+      stages: ${{ steps.packages.outputs.stages }}
+      packages_stage_1: ${{ steps.packages.outputs.packages_stage_1 }}
+      packages_stage_2: ${{ steps.packages.outputs.packages_stage_2 }}
 
     steps:
     - name: Free up disk space
@@ -37,15 +39,32 @@ jobs:
       id: packages
       run: |
         set -euo pipefail
-        packages="$(
+        stage_data="$(
           jq -R -s -c '
             split("\n")
             | map(gsub("^\\s+|\\s+$"; "") | sub("\\s+#.*$"; ""))
             | map(select(length > 0 and (startswith("#") | not)))
-            | map(split(" ") | map(select(length > 0)) | .[0])
+            | map(split(" ") | map(select(length > 0)))
+            | map({name: .[0], stage: ((.[3] // "1") | tonumber)})
+            | reduce .[] as $pkg (
+                {
+                  stages: [],
+                  packages_stage_1: [],
+                  packages_stage_2: []
+                };
+                .stages = (.stages + [$pkg.stage] | unique | sort)
+                | .["packages_stage_\($pkg.stage)"] += [$pkg.name]
+              )
           ' scripts/packages.list
         )"
-        echo "packages=$packages" >> "$GITHUB_OUTPUT"
+        max_stage="$(jq -r '.stages[-1] // 1' <<<"$stage_data")"
+        if [ "$max_stage" -gt 2 ]; then
+          echo "packages.list contains stage $max_stage, but ci.yml only defines build-stage-1 and build-stage-2 jobs. Add build-stage-$max_stage (and aggregate needs) or reduce stage numbers in scripts/packages.list." >&2
+          exit 1
+        fi
+        echo "stages=$(jq -c '.stages' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
+        echo "packages_stage_1=$(jq -c '.packages_stage_1' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
+        echo "packages_stage_2=$(jq -c '.packages_stage_2' <<<"$stage_data")" >> "$GITHUB_OUTPUT"
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
@@ -60,8 +79,9 @@ jobs:
           --load \
           .
 
-  build:
+  build-stage-1:
     needs: prepare
+    if: needs.prepare.outputs.packages_stage_1 != '[]' && needs.prepare.outputs.packages_stage_1 != ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -69,7 +89,90 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ fromJSON(needs.prepare.outputs.packages) }}
+        package: ${{ fromJSON(needs.prepare.outputs.packages_stage_1) }}
+
+    steps:
+    - name: Free up disk space
+      run: |
+        set -euo pipefail
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+          /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+        sudo apt-get clean
+        df -h
+
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build Docker image
+      run: |
+        set -euo pipefail
+        docker buildx build \
+          --cache-from=type=gha \
+          --cache-to=type=gha,mode=max \
+          --tag cosmic-deb-build-cosmic:latest \
+          --load \
+          .
+
+    - name: Download previous package artifacts
+      uses: actions/download-artifact@v4
+      with:
+        pattern: cosmic-deb-pkg-*
+        path: ./out
+        merge-multiple: true
+
+    - name: Snapshot existing outputs
+      run: |
+        set -euo pipefail
+        mkdir -p ./out ./workspace ./cache
+        find ./out -maxdepth 1 -type f \
+          \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
+          > /tmp/before.list || true
+
+    - name: Build package
+      run: |
+        set -euo pipefail
+        HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
+          ONLY="${{ matrix.package }}" \
+          docker compose run --rm build-cosmic
+
+    - name: Stage package artifacts
+      if: always()
+      run: |
+        set -euo pipefail
+        mkdir -p ./pkg-out
+        comm -13 <(sort /tmp/before.list) <(
+          find ./out -maxdepth 1 -type f \
+            \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
+            | sort
+        ) | while IFS= read -r file; do
+          cp "$file" ./pkg-out/
+        done
+
+    - name: Upload package artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: cosmic-deb-pkg-${{ matrix.package }}
+        path: ./pkg-out/*
+        retention-days: 7
+        if-no-files-found: warn
+
+  build-stage-2:
+    needs:
+    - prepare
+    - build-stage-1
+    if: needs.prepare.outputs.packages_stage_2 != '[]' && needs.prepare.outputs.packages_stage_2 != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.prepare.outputs.packages_stage_2) }}
 
     steps:
     - name: Free up disk space
@@ -141,7 +244,9 @@ jobs:
         if-no-files-found: warn
 
   aggregate:
-    needs: build
+    needs:
+    - build-stage-1
+    - build-stage-2
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15

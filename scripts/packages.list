@@ -1,37 +1,38 @@
 # COSMIC desktop packages in build-dependency order.
-# Format (whitespace-separated):  name  url  ref
+# Format (whitespace-separated):  name  url  ref  stage
 # Use _ to accept the default url (https://github.com/pop-os/<name>.git)
 # or the default ref (master).
-# Any extra columns after 'ref' are ignored.
+# Stage is a positive integer used by CI stage jobs (1, 2, 3, ...).
+# Any extra columns after 'stage' are ignored.
 
-pop-icon-theme  https://github.com/pop-os/icon-theme.git  master
-pop-fonts                                      _  master
-pop-sound-theme    https://github.com/pop-os/gtk-theme.git  master
-appstream-data-pop https://github.com/pop-os/appstream-data.git  master
-cosmic-icons                                   _  master
-cosmic-bg                                      _  master
-cosmic-randr                                   _  master
-cosmic-osd                                     _  master
-cosmic-notifications                           _  master
-adw-gtk3                                       _  master
-cosmic-settings-daemon                         _  master
-cosmic-comp                                    _  master
-pop-launcher       https://github.com/pop-os/launcher.git  master
-cosmic-launcher                                _  master
-cosmic-applets                                 _  master
-cosmic-panel                                   _  master
-cosmic-files                                   _  master
-cosmic-edit                                    _  master
-cosmic-term        https://github.com/phlax/cosmic-term.git phlax-custom
-cosmic-screenshot                              _  master
-cosmic-idle                                    _  master
-cosmic-workspaces-epoch  https://github.com/pop-os/cosmic-workspaces-epoch.git  master  # repo carries the -epoch suffix
-cosmic-settings                                _  master
-cosmic-greeter                                 _  master
-cosmic-app-library                             _  master
-cosmic-initial-setup                           _  master
-xdg-desktop-portal-cosmic                      _  master
-cosmic-player                                  _  master
-cosmic-store                                   _  master
-cosmic-wallpapers                              _  master
-cosmic-session                                 _  master
+pop-icon-theme  https://github.com/pop-os/icon-theme.git  master  1
+pop-fonts                                      _  master  1
+pop-sound-theme    https://github.com/pop-os/gtk-theme.git  master  1
+appstream-data-pop https://github.com/pop-os/appstream-data.git  master  1
+cosmic-icons                                   _  master  1
+cosmic-bg                                      _  master  1
+cosmic-randr                                   _  master  1
+cosmic-osd                                     _  master  2
+cosmic-notifications                           _  master  1
+adw-gtk3                                       _  master  1
+cosmic-settings-daemon                         _  master  1
+cosmic-comp                                    _  master  1
+pop-launcher       https://github.com/pop-os/launcher.git  master  1
+cosmic-launcher                                _  master  1
+cosmic-applets                                 _  master  1
+cosmic-panel                                   _  master  1
+cosmic-files                                   _  master  1
+cosmic-edit                                    _  master  1
+cosmic-term        https://github.com/phlax/cosmic-term.git phlax-custom  1
+cosmic-screenshot                              _  master  1
+cosmic-idle                                    _  master  1
+cosmic-workspaces-epoch  https://github.com/pop-os/cosmic-workspaces-epoch.git  master  1  # repo carries the -epoch suffix
+cosmic-settings                                _  master  1
+cosmic-greeter                                 _  master  1
+cosmic-app-library                             _  master  1
+cosmic-initial-setup                           _  master  1
+xdg-desktop-portal-cosmic                      _  master  1
+cosmic-player                                  _  master  1
+cosmic-store                                   _  master  1
+cosmic-wallpapers                              _  master  1
+cosmic-session                                 _  master  1
