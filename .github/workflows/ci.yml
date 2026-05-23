@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.packages.outputs.packages }}
+
+    steps:
+    - name: Free up disk space
+      run: |
+        set -euo pipefail
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+          /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+        sudo apt-get clean
+        df -h
+
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Parse package matrix
+      id: packages
+      run: |
+        set -euo pipefail
+        packages="$(
+          jq -R -s -c '
+            split("\n")
+            | map(gsub("^\\s+|\\s+$"; "") | sub("\\s+#.*$"; ""))
+            | map(select(length > 0 and (startswith("#") | not)))
+            | map(split(" ") | map(select(length > 0)) | .[0])
+          ' scripts/packages.list
+        )"
+        echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build Docker image
+      run: |
+        set -euo pipefail
+        docker buildx build \
+          --cache-from=type=gha \
+          --cache-to=type=gha,mode=max \
+          --tag cosmic-deb-build-cosmic:latest \
+          --load \
+          .
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.prepare.outputs.packages) }}
+
+    steps:
+    - name: Free up disk space
+      run: |
+        set -euo pipefail
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+          /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+        sudo apt-get clean
+        df -h
+
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build Docker image
+      run: |
+        set -euo pipefail
+        docker buildx build \
+          --cache-from=type=gha \
+          --cache-to=type=gha,mode=max \
+          --tag cosmic-deb-build-cosmic:latest \
+          --load \
+          .
+
+    - name: Download previous package artifacts
+      uses: actions/download-artifact@v4
+      with:
+        pattern: cosmic-deb-pkg-*
+        path: ./out
+        merge-multiple: true
+
+    - name: Snapshot existing outputs
+      run: |
+        set -euo pipefail
+        mkdir -p ./out ./workspace ./cache
+        find ./out -maxdepth 1 -type f \
+          \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
+          > /tmp/before.list || true
+
+    - name: Build package
+      run: |
+        set -euo pipefail
+        HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
+          ONLY="${{ matrix.package }}" \
+          docker compose run --rm build-cosmic
+
+    - name: Stage package artifacts
+      if: always()
+      run: |
+        set -euo pipefail
+        mkdir -p ./pkg-out
+        comm -13 <(sort /tmp/before.list) <(
+          find ./out -maxdepth 1 -type f \
+            \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
+            | sort
+        ) | while IFS= read -r file; do
+          cp "$file" ./pkg-out/
+        done
+
+    - name: Upload package artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: cosmic-deb-pkg-${{ matrix.package }}
+        path: ./pkg-out/*
+        retention-days: 7
+        if-no-files-found: warn
+
+  aggregate:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+
+    steps:
+    - name: Download package artifacts
+      uses: actions/download-artifact@v4
+      with:
+        pattern: cosmic-deb-pkg-*
+        path: ./out
+        merge-multiple: true
+
+    - name: Upload combined artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: cosmic-deb-all
+        path: ./out/*
+        retention-days: 7
+        if-no-files-found: warn

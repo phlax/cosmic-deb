@@ -22,7 +22,7 @@ cosmic-applets                                 _  master
 cosmic-panel                                   _  master
 cosmic-files                                   _  master
 cosmic-edit                                    _  master
-cosmic-term                                    _  master
+cosmic-term        https://github.com/phlax/cosmic-term.git phlax-custom
 cosmic-screenshot                              _  master
 cosmic-idle                                    _  master
 cosmic-workspaces-epoch  https://github.com/pop-os/cosmic-workspaces-epoch.git  master  # repo carries the -epoch suffix
