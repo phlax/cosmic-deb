@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v0.1.0)'
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      contents: write
+
+    steps:
+      - name: Resolve tag
+        id: resolve-tag
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Free up disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          sudo apt-get clean
+          df -h
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve-tag.outputs.tag }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Restore build cache
+        uses: actions/cache@v4
+        with:
+          path: ./cache
+          key: build-cache-${{ hashFiles('scripts/packages.list', 'Dockerfile') }}
+          restore-keys: |
+            build-cache-
+
+      - name: Build Docker image
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --tag cosmic-deb-build-cosmic:latest \
+            --load \
+            .
+
+      - name: Build full COSMIC stack
+        run: |
+          set -euo pipefail
+          mkdir -p ./out ./workspace ./cache
+          HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
+            docker compose run --rm build-cosmic
+
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd ./out
+          find . -maxdepth 1 -type f \
+            \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
+            -exec sha256sum {} + | sort > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Determine pre-release flag
+        id: prerelease
+        run: |
+          set -euo pipefail
+          tag="${{ steps.resolve-tag.outputs.tag }}"
+          if echo "$tag" | grep -qE -- '-(rc|alpha|beta)'; then
+            echo "value=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.resolve-tag.outputs.tag }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ steps.prerelease.outputs.value }}
+          body: |
+            Unofficial COSMIC desktop builds for Debian trixie, built from the
+            [pop-os](https://github.com/pop-os) upstream git repositories.
+
+            Install the packages with:
+            ```
+            sudo dpkg -i *.deb
+            sudo apt-get install -f
+            ```
+
+            See the [README](https://github.com/phlax/cosmic-deb#readme) for
+            full build and installation instructions.
+          files: |
+            out/*.deb
+            out/*.changes
+            out/*.buildinfo
+            out/SHA256SUMS
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmic-debs-${{ steps.resolve-tag.outputs.tag }}
+          path: |
+            out/*.deb
+            out/*.changes
+            out/*.buildinfo
+            out/SHA256SUMS
+          if-no-files-found: error

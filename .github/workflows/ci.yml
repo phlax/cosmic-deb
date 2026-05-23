@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+
+    steps:
+      - name: Free up disk space
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          sudo apt-get clean
+          df -h
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            --tag cosmic-deb-build-cosmic:latest \
+            --load \
+            .
+
+      - name: Smoke build – pop-fonts
+        run: |
+          set -euo pipefail
+          mkdir -p ./out ./workspace ./cache
+          HOST_UID="$(id -u)" HOST_GID="$(id -g)" ONLY=pop-fonts \
+            docker compose run --rm build-cosmic
+
+      - name: Upload smoke-build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosmic-deb-ci-smoke
+          path: |
+            out/*.deb
+            out/*.changes
+            out/*.buildinfo
+          retention-days: 7
+          if-no-files-found: warn
