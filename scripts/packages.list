@@ -10,6 +10,7 @@ pop-fonts                                      _  master
 pop-sound-theme    https://github.com/pop-os/gtk-theme.git  master
 appstream-data-pop https://github.com/pop-os/appstream-data.git  master
 cosmic-icons                                   _  master
+cosmic-theme-bundles                           _  master
 cosmic-bg                                      _  master
 cosmic-randr                                   _  master  stage1
 cosmic-osd                                     _  master
@@ -35,4 +36,7 @@ xdg-desktop-portal-cosmic                      _  master
 cosmic-player                                  _  master
 cosmic-store                                   _  master
 cosmic-wallpapers                              _  master
+cosmic-osk                                     _  master
+cosmic-monitor                                 _  master
+cosmic-viewer                                  _  master
 cosmic-session                                 _  master
