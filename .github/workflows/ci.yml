@@ -19,6 +19,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      base: ${{ steps.packages.outputs.base }}
       packages: ${{ steps.packages.outputs.packages }}
 
     steps:
@@ -37,14 +38,17 @@ jobs:
       id: packages
       run: |
         set -euo pipefail
-        packages="$(
+        entries="$(
           jq -R -s -c '
             split("\n")
             | map(gsub("^\\s+|\\s+$"; "") | sub("\\s+#.*$"; ""))
             | map(select(length > 0 and (startswith("#") | not)))
-            | map(split(" ") | map(select(length > 0)) | .[0])
+            | map(split(" ") | map(select(length > 0)))
           ' scripts/packages.list
         )"
+        base="$(jq -c 'map(select(.[3] == "stage1") | .[0])' <<<"$entries")"
+        packages="$(jq -c 'map(select(.[3] != "stage1") | .[0])' <<<"$entries")"
+        echo "base=$base" >> "$GITHUB_OUTPUT"
         echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
     - name: Set up Docker Buildx
@@ -60,85 +64,31 @@ jobs:
           --load \
           .
 
-  build:
+  # Packages that other packages Build-Depend on (marked `stage1` in
+  # scripts/packages.list) are built first so their .debs are available.
+  build-base:
     needs: prepare
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.prepare.outputs.base) }}
+    uses: ./.github/workflows/build-package.yml
+    with:
+      package: ${{ matrix.package }}
+
+  build:
+    needs: [prepare, build-base]
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
         package: ${{ fromJSON(needs.prepare.outputs.packages) }}
-
-    steps:
-    - name: Free up disk space
-      run: |
-        set -euo pipefail
-        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
-          /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
-        sudo apt-get clean
-        df -h
-
-    - name: Checkout
-      uses: actions/checkout@v4
-
-    - name: Set up Docker Buildx
-      uses: docker/setup-buildx-action@v3
-
-    - name: Build Docker image
-      run: |
-        set -euo pipefail
-        docker buildx build \
-          --cache-from=type=gha \
-          --cache-to=type=gha,mode=max \
-          --tag cosmic-deb-build-cosmic:latest \
-          --load \
-          .
-
-    - name: Download previous package artifacts
-      uses: actions/download-artifact@v4
-      with:
-        pattern: cosmic-deb-pkg-*
-        path: ./out
-        merge-multiple: true
-
-    - name: Snapshot existing outputs
-      run: |
-        set -euo pipefail
-        mkdir -p ./out ./workspace ./cache
-        find ./out -maxdepth 1 -type f \
-          \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
-          > /tmp/before.list || true
-
-    - name: Build package
-      run: |
-        set -euo pipefail
-        HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
-          ONLY="${{ matrix.package }}" \
-          docker compose run --rm build-cosmic
-
-    - name: Stage package artifacts
-      if: always()
-      run: |
-        set -euo pipefail
-        mkdir -p ./pkg-out
-        comm -13 <(sort /tmp/before.list) <(
-          find ./out -maxdepth 1 -type f \
-            \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
-            | sort
-        ) | while IFS= read -r file; do
-          cp "$file" ./pkg-out/
-        done
-
-    - name: Upload package artifacts
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: cosmic-deb-pkg-${{ matrix.package }}
-        path: ./pkg-out/*
-        retention-days: 7
-        if-no-files-found: warn
+    uses: ./.github/workflows/build-package.yml
+    with:
+      package: ${{ matrix.package }}
 
   aggregate:
     needs: build
