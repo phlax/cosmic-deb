@@ -38,12 +38,7 @@ jobs:
         fi
 
     - name: Free up disk space
-      run: |
-        set -euo pipefail
-        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
-          /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
-        sudo apt-get clean
-        df -h
+      uses: envoyproxy/toolshed/actions/diskspace@e0d2ffaac17df9f2cb36ff437b87d0d00d265335  # actions-v0.4.36
 
     - name: Checkout
       uses: actions/checkout@v4
@@ -91,12 +86,7 @@ jobs:
 
     steps:
     - name: Free up disk space
-      run: |
-        set -euo pipefail
-        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android \
-          /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
-        sudo apt-get clean
-        df -h
+      uses: envoyproxy/toolshed/actions/diskspace@e0d2ffaac17df9f2cb36ff437b87d0d00d265335  # actions-v0.4.36
 
     - name: Checkout
       uses: actions/checkout@v4
