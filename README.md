@@ -1,5 +1,7 @@
 # cosmic-deb
 
+[![CI](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml/badge.svg)](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml)
+
 This repository provides a Debian trixie base image plus a Compose workflow for
 building the full COSMIC desktop stack as Debian packages directly from the
 upstream [pop-os](https://github.com/pop-os) git repositories.
@@ -76,3 +78,52 @@ If `docker compose run` reports `sudo: command not found`, rebuild the image:
 ```console
 docker compose build --no-cache build-cosmic
 ```
+
+## CI / Releases
+
+### Status
+
+| Workflow | Badge |
+|----------|-------|
+| CI (build verification) | [![CI](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml/badge.svg)](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml) |
+
+Every push to `main` and every pull request automatically runs a build-verification
+workflow that:
+
+- Parses `scripts/packages.list` and creates one GitHub Actions job per package,
+  preserving the declared build-dependency order.
+- Builds the shared Docker image defined by `Dockerfile` / `compose.yaml` once
+  per workflow run and reuses the cached layers in each package job.
+- Runs `ONLY=<package> docker compose run --rm build-cosmic` for every package,
+  downloading previously built `.deb` artifacts so later jobs can consume them
+  as build-dependencies through the local apt repository in `./out`.
+- Uploads each package job's `.deb` / `.changes` / `.buildinfo` files as a
+  per-package workflow artifact named `cosmic-deb-pkg-<package>` (kept for
+  7 days).
+- Re-uploads all package artifacts together as a convenience artifact named
+  `cosmic-deb-all`.
+
+You can also [trigger the CI workflow manually](https://github.com/phlax/cosmic-deb/actions/workflows/ci.yml)
+via the **Run workflow** button (`workflow_dispatch`).
+
+### Cutting a release
+
+Tag a commit and push the tag — the release workflow will build every package
+in `scripts/packages.list` as separate jobs, again reusing the shared Docker
+image cache and carrying forward earlier package artifacts as build-deps. Once
+all package jobs finish, the workflow publishes the resulting `.deb` files
+(plus `.changes`, `.buildinfo`, and a `SHA256SUMS` manifest) as assets on the
+[GitHub Releases page](https://github.com/phlax/cosmic-deb/releases), and also
+uploads a combined workflow artifact named `cosmic-debs-<tag>`.
+
+```console
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Tags containing `-rc`, `-alpha`, or `-beta` are automatically marked as
+pre-releases.
+
+You can also [trigger a release manually](https://github.com/phlax/cosmic-deb/actions/workflows/release.yml)
+by supplying a tag name via the `workflow_dispatch` input (the tag must already
+exist in the repository).

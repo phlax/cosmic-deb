@@ -1,0 +1,90 @@
+name: Build package
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Package name from scripts/packages.list
+        required: true
+        type: string
+      artifact-name:
+        description: Name to upload this package's artifacts under
+        required: true
+        type: string
+      download-pattern:
+        description: >-
+          Artifacts to fetch into the local apt repo before building. Must only
+          match artifacts of jobs that have already finished.
+        required: false
+        type: string
+        default: ''
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+
+    steps:
+    - name: Free up disk space
+      uses: envoyproxy/toolshed/actions/diskspace@e0d2ffaac17df9f2cb36ff437b87d0d00d265335  # actions-v0.4.36
+
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build Docker image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        load: true
+        tags: cosmic-deb-build-cosmic:latest
+        cache-from: type=gha
+
+    - name: Download previous package artifacts
+      if: inputs.download-pattern != ''
+      uses: actions/download-artifact@v4
+      with:
+        pattern: ${{ inputs.download-pattern }}
+        path: ./out
+        merge-multiple: true
+
+    - name: Snapshot existing outputs
+      run: |
+        set -euo pipefail
+        mkdir -p ./out ./workspace ./cache
+        find ./out -maxdepth 1 -type f \
+          \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
+          > /tmp/before.list || true
+
+    - name: Build package
+      run: |
+        set -euo pipefail
+        HOST_UID="$(id -u)" HOST_GID="$(id -g)" \
+          ONLY="${{ inputs.package }}" \
+          docker compose run --rm build-cosmic
+
+    - name: Stage package artifacts
+      if: always()
+      run: |
+        set -euo pipefail
+        mkdir -p ./pkg-out
+        comm -13 <(sort /tmp/before.list) <(
+          find ./out -maxdepth 1 -type f \
+            \( -name '*.deb' -o -name '*.changes' -o -name '*.buildinfo' \) \
+            | sort
+        ) | while IFS= read -r file; do
+          cp "$file" ./pkg-out/
+        done
+
+    - name: Upload package artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ./pkg-out/*
+        retention-days: 7
+        if-no-files-found: warn

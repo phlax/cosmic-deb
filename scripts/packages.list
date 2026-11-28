@@ -2,15 +2,17 @@
 # Format (whitespace-separated):  name  url  ref
 # Use _ to accept the default url (https://github.com/pop-os/<name>.git)
 # or the default ref (master).
-# Any extra columns after 'ref' are ignored.
+# An optional 4th column `stage1` marks a package that other packages
+# Build-Depend on; CI builds those first. Any further columns are ignored.
 
 pop-icon-theme  https://github.com/pop-os/icon-theme.git  master
 pop-fonts                                      _  master
 pop-sound-theme    https://github.com/pop-os/gtk-theme.git  master
 appstream-data-pop https://github.com/pop-os/appstream-data.git  master
 cosmic-icons                                   _  master
+cosmic-theme-bundles                           _  master
 cosmic-bg                                      _  master
-cosmic-randr                                   _  master
+cosmic-randr                                   _  master  stage1
 cosmic-osd                                     _  master
 cosmic-notifications                           _  master
 adw-gtk3                                       _  master
@@ -34,4 +36,7 @@ xdg-desktop-portal-cosmic                      _  master
 cosmic-player                                  _  master
 cosmic-store                                   _  master
 cosmic-wallpapers                              _  master
+cosmic-osk                                     _  master
+cosmic-monitor                                 _  master
+cosmic-viewer                                  _  master
 cosmic-session                                 _  master
