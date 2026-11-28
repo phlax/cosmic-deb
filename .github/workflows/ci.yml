@@ -71,6 +71,7 @@ jobs:
     uses: ./.github/workflows/build-package.yml
     with:
       package: ${{ matrix.package }}
+      artifact-name: cosmic-deb-pkg-stage1-${{ matrix.package }}
 
   build:
     needs: [prepare, build-base]
@@ -83,6 +84,8 @@ jobs:
     uses: ./.github/workflows/build-package.yml
     with:
       package: ${{ matrix.package }}
+      artifact-name: cosmic-deb-pkg-${{ matrix.package }}
+      download-pattern: cosmic-deb-pkg-stage1-*
 
   aggregate:
     needs: build

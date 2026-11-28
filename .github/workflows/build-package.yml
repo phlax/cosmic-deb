@@ -7,6 +7,17 @@ on:
         description: Package name from scripts/packages.list
         required: true
         type: string
+      artifact-name:
+        description: Name to upload this package's artifacts under
+        required: true
+        type: string
+      download-pattern:
+        description: >-
+          Artifacts to fetch into the local apt repo before building. Must only
+          match artifacts of jobs that have already finished.
+        required: false
+        type: string
+        default: ''
 
 jobs:
   build:
@@ -34,9 +45,10 @@ jobs:
         cache-from: type=gha
 
     - name: Download previous package artifacts
+      if: inputs.download-pattern != ''
       uses: actions/download-artifact@v4
       with:
-        pattern: cosmic-deb-pkg-*
+        pattern: ${{ inputs.download-pattern }}
         path: ./out
         merge-multiple: true
 
@@ -72,7 +84,7 @@ jobs:
       if: always()
       uses: actions/upload-artifact@v4
       with:
-        name: cosmic-deb-pkg-${{ inputs.package }}
+        name: ${{ inputs.artifact-name }}
         path: ./pkg-out/*
         retention-days: 7
         if-no-files-found: warn
